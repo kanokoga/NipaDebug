@@ -1,55 +1,35 @@
-using System;
-using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace NipaDebugs
 {
     using NipaFriends;
 
-    public struct LabelInitConfig
+    /// <summary>
+    /// 1 フレーム分のラベル描画スタイル（<see cref="LabelManager.DrawLabel"/> 用）。
+    /// </summary>
+    public struct LabelDrawStyle
     {
-        public string id;
-        public string message;
-        public Vector3 worldPosition;
         public Vector3 offset;
         public int fontSize;
         public Color textColor;
         public Color backgroundColor;
         public float lineWidth;
-        public Func<LabelConfig> configUpdater;
 
-        public static LabelInitConfig GetDefConfig = new LabelInitConfig
+        public static LabelDrawStyle Default => new LabelDrawStyle
         {
-            id = "",
-            message = "",
-            worldPosition = Vector3.zero,
             offset = new Vector3(20f, 20f, 0f),
             fontSize = 12,
             textColor = Color.white,
             backgroundColor = Color.black,
             lineWidth = 2f,
-            configUpdater = null
         };
     }
 
-    public struct LabelConfig
-    {
-        public LabelConfig(LabelInitConfig initConfig)
-        {
-            this.message = initConfig.message;
-            this.worldPosition = initConfig.worldPosition;
-            this.offset = initConfig.offset;
-            this.textColor = initConfig.textColor;
-            this.backgroundColor = initConfig.backgroundColor;
-        }
-
-        public string message;
-        public Vector3 worldPosition;
-        public Vector3 offset;
-        public Color textColor;
-        public Color backgroundColor;
-    }
-
+    /// <summary>
+    /// Unity の <c>Debug</c> に近いラベル表示。利用側は毎フレーム <see cref="DrawLabel"/> を呼ぶ必要がある。
+    /// 呼ばれなかったスロットの <see cref="LabelUI"/> はオブジェクトプールへ戻る。
+    /// </summary>
     public class LabelManager : SingletonMonoBehaviour<LabelManager>
     {
         public bool IsActive { get; private set; } = true;
@@ -59,11 +39,9 @@ namespace NipaDebugs
         [SerializeField] private PoolFactory<LabelUI> labelPoolFactory
             = new PoolFactory<LabelUI>();
 
-        private Dictionary<string, LabelUI> activeLabels =
-            new Dictionary<string, LabelUI>();
+        [SerializeField] private GameObject pool;
 
-        [SerializeField] private GameObject pool = null;
-
+        private readonly List<LabelUI> rentedLabels = new List<LabelUI>();
 
         private void Awake()
         {
@@ -73,136 +51,99 @@ namespace NipaDebugs
         public void SetActive(bool active)
         {
             this.IsActive = active;
-            this.pool.SetActive(active);
-            this.screenOverlayCanvas.enabled = active;
+            if(this.pool != null)
+            {
+                this.pool.SetActive(active);
+            }
+
+            if(this.screenOverlayCanvas != null)
+            {
+                this.screenOverlayCanvas.enabled = active;
+            }
         }
 
         /// <summary>
-        /// ラベルを初期化・作成します
+        /// 既定スタイルでラベルを 1 件描画登録する（このフレーム内の呼び出し順でスロットが決まる）。
         /// </summary>
-        public void InitLabel(LabelInitConfig config)
+        public void DrawLabel(Vector3 worldPosition, string message)
+            => this.DrawLabel(worldPosition, message, LabelDrawStyle.Default);
+
+        public void DrawLabel(Vector3 worldPosition, string message, Vector2 offset)
         {
-            var id = config.id;
-            var message = config.message;
-            var worldPosition = config.worldPosition;
-            var offset = config.offset;
-            var fontSize = config.fontSize;
-            var textColor = config.textColor;
-            var backgroundColor = config.backgroundColor;
-            var lineWidth = config.lineWidth;
-
-            if(string.IsNullOrEmpty(id))
-            {
-                return;
-            }
-
-            if(this.activeLabels.ContainsKey(id))
-            {
-                this.RemoveLabel(id);
-                return;
-            }
-
-            // 新しいラベルを作成
-            var labelUI = this.labelPoolFactory.GetObject();
-            labelUI.gameObject.SetActive(true);
-
-            // 設定
-            labelUI.SetText(message);
-            labelUI.SetWorldPosition(worldPosition);
-            labelUI.SetOffset(offset);
-            labelUI.SetFontSize(fontSize);
-            labelUI.SetTextColor(textColor);
-            labelUI.SetBackgroundColor(backgroundColor);
-            labelUI.SetLabelConfigCallback(config.configUpdater);
-            labelUI.InitLine(lineWidth, backgroundColor);
-
-            this.activeLabels[id] = labelUI;
+            var style = LabelDrawStyle.Default;
+            style.offset = offset;
+            this.DrawLabel(worldPosition, message, style);
         }
 
-
         /// <summary>
-        /// ラベルを更新します（メッセージと位置）
+        /// スタイルを指定してラベルを 1 件描画登録する。
         /// </summary>
-        public void UpdateLabel(string id, string message, Vector3 worldPosition)
+        public void DrawLabel(Vector3 worldPosition, string message, in LabelDrawStyle style)
         {
-            if(!this.activeLabels.ContainsKey(id))
+            if(this.IsActive == false)
             {
                 return;
             }
 
-            var label = this.activeLabels[id];
+            var frame = Time.frameCount;
+            LabelUI label = null;
+            for(var i = 0; i < this.rentedLabels.Count; i++)
+            {
+                if(this.rentedLabels[i].LastDrawFrame != frame)
+                {
+                    label = this.rentedLabels[i];
+                    break;
+                }
+            }
+
+            if(label == null)
+            {
+                label = this.labelPoolFactory.GetObject();
+                this.rentedLabels.Add(label);
+            }
+
+            label.LastDrawFrame = frame;
+            label.gameObject.SetActive(true);
             label.SetText(message);
-        }
-
-        /// <summary>
-        /// ラベルの位置を更新します
-        /// </summary>
-        public void UpdateLabel(string id, Vector3 worldPosition)
-        {
-            if(!this.activeLabels.ContainsKey(id))
-            {
-                return;
-            }
-
-            var label = this.activeLabels[id];
             label.SetWorldPosition(worldPosition);
+            label.SetOffset(style.offset);
+            label.SetFontSize(style.fontSize);
+            label.SetTextColor(style.textColor);
+            label.SetBackgroundColor(style.backgroundColor);
+            label.ApplyLine(style.lineWidth, style.backgroundColor);
+            label.RefreshScreenPosition();
         }
 
-        /// <summary>
-        /// ラベルのメッセージを更新します
-        /// </summary>
-        public void UpdateLabel(string id, string message)
+        private void LateUpdate()
         {
-            if(!this.activeLabels.ContainsKey(id))
+            var frame = Time.frameCount;
+            for(var i = this.rentedLabels.Count - 1; i >= 0; i--)
             {
-                return;
+                if(this.rentedLabels[i].LastDrawFrame != frame)
+                {
+                    var stale = this.rentedLabels[i];
+                    stale.DisposeLine();
+                    stale.gameObject.SetActive(false);
+                    this.labelPoolFactory.PoolObject(stale);
+                    this.rentedLabels.RemoveAt(i);
+                }
             }
-
-            var label = this.activeLabels[id];
-            label.SetText(message);
         }
 
         /// <summary>
-        /// ラベルのオフセットを更新します
-        /// </summary>
-        public void UpdateLabelOffset(string id, Vector3 offset)
-        {
-            if(!this.activeLabels.ContainsKey(id))
-            {
-                return;
-            }
-
-            var label = this.activeLabels[id];
-            label.SetOffset(offset);
-        }
-
-        /// <summary>
-        /// ラベルを削除します
-        /// </summary>
-        public void RemoveLabel(string id)
-        {
-            if(!this.activeLabels.ContainsKey(id))
-            {
-                return;
-            }
-
-            var labelUI = this.activeLabels[id];
-            labelUI.Dispose();
-            this.labelPoolFactory.PoolObject(labelUI);
-            this.activeLabels.Remove(id);
-        }
-
-        /// <summary>
-        /// すべてのラベルを削除します
+        /// 保持中のラベルをすべてプールへ戻す。
         /// </summary>
         public void ClearAllLabels()
         {
-            foreach(var kvp in this.activeLabels)
+            for(var i = 0; i < this.rentedLabels.Count; i++)
             {
-                this.labelPoolFactory.PoolObject(kvp.Value);
+                var label = this.rentedLabels[i];
+                label.DisposeLine();
+                label.gameObject.SetActive(false);
+                this.labelPoolFactory.PoolObject(label);
             }
 
-            this.activeLabels.Clear();
+            this.rentedLabels.Clear();
         }
     }
 }

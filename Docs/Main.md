@@ -1,168 +1,33 @@
-# NipaLabel - デバッグラベルシステム
+# NipaDebug - デバッグラベルシステム
 
-Unity用の3D空間にテキストラベルを表示するデバッグシステムです。
+Unity の 3D 空間にテキストラベルを表示します。
 
-## LabelUI コンポーネント
+## セットアップ
 
-テキストと背景画像を表示するUIコンポーネントです。
+`Prefab/LabelLineCanvas.prefab` をシーンに配置し、使用するカメラに `MainCamera` タグを設定します。
 
-### 機能
-- **テキスト管理**: テキスト内容、フォントサイズ、テキスト色の設定
-- **背景**: 背景色とサイズの設定
-- **自動サイズ調整**: テキスト内容に合わせて背景サイズを自動調整
-- **位置設定**: ワールド座標に基づいてスクリーン空間の位置を更新
+## ラベルを描画する
 
-### シリアル化フィールド
-- `Text textComponent`: Textコンポーネントへの参照
-- `Image backgroundImage`: 背景Imageコンポーネントへの参照
-- `RectTransform rectTransform`: RectTransformコンポーネントへの参照
+表示したいフレームごとに `LabelManager.Instance.DrawLabel` を呼び出します。
+呼び出しをやめると、そのラベルと接続ラインはプールに戻ります。
 
-### パブリックフィールド
-- `int lastUpdateFrame`: 最後に更新されたフレーム番号（-1: 静的ラベル、>=0: 動的ラベル）
-
-### パブリックメソッド
-- `SetText(string text)`: テキスト内容を設定し、サイズを調整
-- `SetOffset(Vector3 offset)`: 位置オフセットを設定
-- `SetFontSize(int size)`: フォントサイズを設定し、サイズを調整
-- `SetTextColor(Color color)`: テキスト色を設定
-- `SetWorldPosition(Vector3 position)`: ワールド座標を設定
-- `SetBackgroundColor(Color color)`: 背景色を設定
-- `UpdatePosition()`: 位置とサイズを更新
-
-## NLabel マネージャー
-
-デバッグラベルを管理するシングルトンマネージャークラスです。
-
-### アーキテクチャ
-- **シングルトンパターン**: `NLabel.Instance` でアクセス
-- **オブジェクトプーリング**: パフォーマンス向上のためLabelUIインスタンスを再利用
-- **キャンバス管理**: 自動的にスクリーンオーバーレイキャンバスを作成
-- **IDベース管理**: 文字列IDでラベルを管理
-
-### データ構造
 ```csharp
-Dictionary<string, LabelUI> activeLabels
+using NipaDebugs;
+using UnityEngine;
+
+// Update 内で呼び出す
+LabelManager.Instance.DrawLabel(transform.position, "Player");
+
+var style = LabelDrawStyle.Default;
+style.offset = new Vector3(20f, 40f, 0f);
+style.fontSize = 20;
+style.lineWidth = 0f; // 接続ラインを表示しない
+LabelManager.Instance.DrawLabel(transform.position, "HP: 100", style);
 ```
 
-- キー: ラベルID（文字列）
-- 値: LabelUIインスタンス
-
-### パブリックメソッド
-
-#### InitLabelメソッド
-```csharp
-public void InitLabel(string id, string message, Vector3 worldPosition,
-    Vector3 offset = default, bool needUpdateEveryFrame = true)
-```
-ラベルを初期化・作成します。
-- `id`: ラベルの識別子
-- `message`: 表示するメッセージ
-- `worldPosition`: ワールド座標
-- `offset`: 位置オフセット（オプション）
-- `needUpdateEveryFrame`: 毎フレーム更新が必要かどうか（オプション）
-
-#### UpdateLabelメソッド（オーバーロード）
-```csharp
-public void UpdateLabel(string id, string message, Vector3 worldPosition)
-public void UpdateLabel(string id, Vector3 worldPosition)
-public void UpdateLabel(string id, string message)
-public void UpdateLabelOffset(string id, Vector3 offset)
-```
-既存のラベルを更新します。
-
-#### 削除メソッド
-```csharp
-public void RemoveLabel(string id)      // 指定IDのラベルを削除
-public void ClearAllLabels()            // すべてのラベルを削除
-```
-
-### 自動機能
-- **位置更新**: 毎フレームで動的ラベルの位置を更新
-- **フレーム管理**: 更新されていないラベルを自動的に非アクティブ化
-- **プーリング**: 未使用ラベルをオブジェクトプールに戻す
-
-## NLabelTests コンポーネント
-
-ラベルシステムのテストとデバッグを行うMonoBehaviourコンポーネントです。
-
-### 機能
-- **ランタイムテスト**: プレイモード中にテストを実行
-- **GUIインターフェース**: 画面上のコントロール（エディタ専用）
-- **視覚的フィードバック**: ラベル操作の即時確認
-
-### インスペクター設定
-- `GameObject testTargetObject`: テストラベルを付けるGameObject
-- `bool updateNeeded`: 毎フレーム更新が必要かどうか
-
-### テストメソッド
-- `TestShowLabel()`: 基本的なラベル作成
-- `TestUpdateLabel()`: ラベルテキスト更新
-- `TestMultipleLabels()`: 同じオブジェクトに複数ラベル
-- `TestRemoveSpecificLabel()`: 指定IDラベルの削除
-- `TestRemoveAllLabels()`: オブジェクトの全ラベル削除
-- `TestPooling()`: オブジェクトプールの検証
-
-### デバッグGUI（エディタ専用）
-- **ラベルコントロール**: カスタムパラメータでラベルを作成/更新
-- **削除コントロール**: 特定または全ラベルの削除
-- **アクティブラベルリスト**: 全ラベル表示と個別削除
-- **プールステータス**: オブジェクトプールの使用状況表示
-
-## 使用例
-
-### 基本的な使用
-```csharp
-// 毎フレーム更新されるラベル
-NLabel.Instance.InitLabel("player_hp", "HP: 100", playerPos, Vector3.up, true);
-
-// 静的ラベル（位置固定）
-NLabel.Instance.InitLabel("message", "Welcome!", fixedPos, Vector3.zero, false);
-```
-
-### 更新
-```csharp
-// メッセージと位置を更新
-NLabel.Instance.UpdateLabel("player_hp", "HP: 80", newPlayerPos);
-
-// 位置のみ更新
-NLabel.Instance.UpdateLabel("player_hp", newPlayerPos);
-
-// メッセージのみ更新
-NLabel.Instance.UpdateLabel("player_hp", "HP: 80");
-
-// オフセットのみ更新
-NLabel.Instance.UpdateLabelOffset("player_hp", Vector3.up * 3);
-```
-
-### 削除
-```csharp
-// 特定ラベル削除
-NLabel.Instance.RemoveLabel("player_hp");
-
-// 全ラベル削除
-NLabel.Instance.ClearAllLabels();
-```
-
-## セットアップ要件
-
-### 1. シーン設定
-- NLabelコンポーネントをシーン内のGameObjectに追加
-- テスト用にNLabelTestsコンポーネントを別のGameObjectに追加
-
-### 2. LabelUIプレハブ（オプション）
-- TextとImageコンポーネントを持つプレハブを作成
-- NLabelの`labelUIPrefab`フィールドに割り当てるとパフォーマンス向上
-
-### 3. キャンバス設定
-- NLabelが自動的にスクリーンオーバーレイキャンバスを作成
-- カメラがUIレンダリング用に設定されていることを確認
-
-## パフォーマンスに関する注意
-
-- オブジェクトプーリングによりインスタンス化オーバーヘッドを最小化
-- 毎フレーム更新されるラベルはパフォーマンスに影響するので注意
-- 自動クリーンアップでメモリリークを防止
-- ラベルはスクリーン空間でレンダリングされ、視認性が一定
+`LabelDrawStyle` でオフセット、文字サイズ、文字色、背景色、接続ラインの太さを設定できます。
+オフセットだけを指定する場合は `Vector2` を取るオーバーロードも使えます。
+`SetActive(false)` で表示を無効にでき、`ClearAllLabels()` で現在のラベルを即座にプールに戻せます。
 
 ## NLine ライン描画システム
 
@@ -281,7 +146,7 @@ NLine.Instance.RemoveLine("connection");
 NLine.Instance.ClearAllLines();
 ```
 
-## ラベル・ラインタイプ
+## ラインタイプ
 
 ### 動的タイプ（`needUpdateEveryFrame = true`）
 - 毎フレーム位置とフレームカウントを更新

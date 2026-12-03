@@ -278,7 +278,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3206933362064366418}
-  - component: {fileID: 8574940769064221880}
+  - component: {fileID: 7162127112661142814}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -304,10 +304,10 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: -440.5, y: -231.5}
-  m_SizeDelta: {x: 100, y: 50}
+  m_AnchoredPosition: {x: -440, y: -231.5}
+  m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!114 &8574940769064221880
+--- !u!114 &7162127112661142814
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -316,10 +316,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 5227819574929261096}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 74ee0e7cc92d0224c93d889d281329e7, type: 3}
+  m_Script: {fileID: 11500000, guid: 21e0d4bad07a45e39f58a105cf501f11, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::LabelUI
-  lastUpdateFrame: -1
+  m_EditorClassIdentifier: NipaDebug::NipaDebugs.LabelUI
   textWithBg: {fileID: 5481135225173825470}
   rectTransform: {fileID: 3206933362064366418}
 --- !u!1 &6870000676910597378

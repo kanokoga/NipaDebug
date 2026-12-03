@@ -1,82 +1,63 @@
-using System;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace NipaDebugs
 {
+    /// <summary>
+    /// 毎フレーム <see cref="LabelManager"/> から状態を与えられるラベル。
+    /// </summary>
     public class LabelUI : MonoBehaviour
     {
         public static Camera Camera;
 
+        /// <summary>最後に <see cref="LabelManager.DrawLabel"/> されたフレーム（未使用スロットは -1）。</summary>
+        public int LastDrawFrame { get; set; } = -1;
+
         [SerializeField] private TextWithBgUI textWithBg;
         [SerializeField] private RectTransform rectTransform;
+
         private LineUI lineConnection;
         private Vector3 worldPosition;
         private Vector3 offset;
-        private bool hasLine = false;
-        private Func<LabelConfig> configUpdater;
-        private bool hasConfigUpdater = false;
-
+        private bool hasLine;
 
         public void SetText(string text)
-        {
-            this.textWithBg.SetText(text);
-        }
+            => this.textWithBg.SetText(text);
 
         public void SetOffset(Vector3 offset)
             => this.offset = offset;
 
         public void SetFontSize(int size)
-        {
-            this.textWithBg.TextComponent.fontSize = size;
-        }
-
-        public void SetLabelConfigCallback(Func<LabelConfig> configFunc)
-        {
-            this.configUpdater = configFunc;
-            this.hasConfigUpdater = configFunc != null;
-        }
+            => this.textWithBg.TextComponent.fontSize = size;
 
         public void SetTextColor(Color color)
-        {
-            this.textWithBg.TextComponent.color = color;
-        }
+            => this.textWithBg.TextComponent.color = color;
 
         public void SetWorldPosition(Vector3 position)
             => this.worldPosition = position;
 
         public void SetBackgroundColor(Color color)
+            => this.textWithBg.BackgroundImage.color = color;
+
+        private void Update()
         {
-            this.textWithBg.BackgroundImage.color = color;
+            if(this.LastDrawFrame == Time.frameCount)
+            {
+                this.RefreshScreenPosition();
+            }
         }
 
-        public void InitLine(float lineWidth, Color lineColor)
+        /// <summary>
+        /// ワールド座標をスクリーンへ反映し、接続ラインを更新する。
+        /// </summary>
+        public void RefreshScreenPosition()
         {
-            this.hasLine = lineWidth > 0;
-            if(this.hasLine == false)
+            var cam = Camera;
+            if(cam == null)
             {
                 return;
             }
 
-            this.lineConnection = LineManager.Instance.LinePoolFactory.GetObject();
-            this.lineConnection.gameObject.SetActive(true);
-            this.lineConnection.thickness = lineWidth;
-            this.lineConnection.color = lineColor;
-        }
-
-        private void Update()
-        {
-            if(this.hasConfigUpdater == true)
-            {
-                var labelConfig = this.configUpdater();
-                this.SetText(labelConfig.message);
-                this.SetTextColor(labelConfig.textColor);
-                this.SetBackgroundColor(labelConfig.backgroundColor);
-                this.SetWorldPosition(labelConfig.worldPosition);
-                this.SetOffset(labelConfig.offset);
-            }
-
-            var screenPosition = Camera.WorldToScreenPoint(this.worldPosition);
+            var screenPosition = cam.WorldToScreenPoint(this.worldPosition);
             this.rectTransform.position = screenPosition + this.offset;
             if(this.hasLine == true)
             {
@@ -86,15 +67,36 @@ namespace NipaDebugs
             }
         }
 
-        public void Dispose()
+        public void ApplyLine(float lineWidth, Color lineColor)
         {
-            if(this.hasLine == true)
+            if(lineWidth <= 0f)
             {
-                this.lineConnection.gameObject.SetActive(false);
-                LineManager.Instance.LinePoolFactory.PoolObject(this.lineConnection);
-                this.lineConnection = null;
-                this.hasLine = false;
+                this.DisposeLine();
+                return;
             }
+
+            if(this.hasLine == false)
+            {
+                this.lineConnection = LineManager.Instance.LinePoolFactory.GetObject();
+                this.lineConnection.gameObject.SetActive(true);
+                this.hasLine = true;
+            }
+
+            this.lineConnection.thickness = lineWidth;
+            this.lineConnection.color = lineColor;
+        }
+
+        public void DisposeLine()
+        {
+            if(this.hasLine == false)
+            {
+                return;
+            }
+
+            this.lineConnection.gameObject.SetActive(false);
+            LineManager.Instance.LinePoolFactory.PoolObject(this.lineConnection);
+            this.lineConnection = null;
+            this.hasLine = false;
         }
     }
 }
