@@ -1,0 +1,7 @@
+{
+    "name": "NipaDebug.CursorOverlapSample",
+    "references": [
+        "NipaDebug",
+        "Unity.InputSystem"
+    ]
+}
