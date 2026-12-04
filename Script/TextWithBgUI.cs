@@ -1,7 +1,6 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using System.Collections;
 
 namespace NipaDebugs
 {
@@ -17,6 +16,7 @@ namespace NipaDebugs
         private RectTransform rectTransform;
         private Image backgroundImage;
         private TMP_Text textComp;
+        private LayoutElement textLayout;
 
 
         public void SetText(string text)
@@ -25,9 +25,26 @@ namespace NipaDebugs
             this.textComp.text = text;
         }
 
+        internal bool SetMaxWidth(int maxWidth)
+        {
+            var textMaxWidth = Mathf.Max(1f, maxWidth - this.padding * 2f);
+            if(this.textLayout.maxWidth == textMaxWidth)
+            {
+                return false;
+            }
+
+            this.textLayout.maxWidth = textMaxWidth;
+            return true;
+        }
+
         private void Awake()
         {
             this.textComp = this.GetComponentInChildren<TMP_Text>();
+            if(this.textComp.TryGetComponent(out this.textLayout) == false)
+            {
+                this.textLayout = this.textComp.gameObject.AddComponent<LayoutElement>();
+            }
+
             this.rectTransform = this.GetComponent<RectTransform>();
             this.backgroundImage = this.GetComponentInChildren<Image>();
             var verticalLayoutGroup = this.GetComponent<VerticalLayoutGroup>();

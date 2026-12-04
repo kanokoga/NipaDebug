@@ -46,6 +46,14 @@ namespace NipaDebugs
             }
         }
 
+        internal void SetMaxWidth(int maxWidth)
+        {
+            if(this.textWithBg.SetMaxWidth(maxWidth > 0 ? maxWidth : LabelDrawStyle.DefaultMaxWidth))
+            {
+                this.layoutDirty = true;
+            }
+        }
+
         public void SetTextColor(Color color)
             => this.textWithBg.TextComponent.color = color;
 

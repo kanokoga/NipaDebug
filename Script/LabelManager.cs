@@ -10,8 +10,12 @@ namespace NipaDebugs
     /// </summary>
     public struct LabelDrawStyle
     {
+        internal const int DefaultMaxWidth = 300;
+
         public Vector3 offset;
         public int fontSize;
+        /// <summary>左右の余白を含む最大幅。0 以下の場合は既定値を使用する。</summary>
+        public int maxWidth;
         public Color textColor;
         public Color backgroundColor;
         public float lineWidth;
@@ -20,6 +24,7 @@ namespace NipaDebugs
         {
             offset = new Vector3(20f, 20f, 0f),
             fontSize = 12,
+            maxWidth = DefaultMaxWidth,
             textColor = Color.white,
             backgroundColor = Color.black,
             lineWidth = 2f,
@@ -117,6 +122,7 @@ namespace NipaDebugs
             label.SetWorldPosition(worldPosition);
             label.SetOffset(style.offset);
             label.SetFontSize(style.fontSize);
+            label.SetMaxWidth(style.maxWidth);
             label.SetTextColor(style.textColor);
             label.SetBackgroundColor(style.backgroundColor);
             label.ApplyLine(style.lineWidth, style.backgroundColor);
