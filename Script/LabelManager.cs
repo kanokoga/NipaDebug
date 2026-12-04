@@ -30,11 +30,21 @@ namespace NipaDebugs
     /// Unity の <c>Debug</c> に近いラベル表示。利用側は毎フレーム <see cref="DrawLabel"/> を呼ぶ必要がある。
     /// 呼ばれなかったスロットの <see cref="LabelUI"/> はオブジェクトプールへ戻る。
     /// </summary>
+    [DefaultExecutionOrder(1000)]
     public class LabelManager : SingletonMonoBehaviour<LabelManager>
     {
         public bool IsActive { get; private set; } = true;
 
         [SerializeField] private Canvas screenOverlayCanvas;
+
+        [SerializeField, Tooltip("Arrange overlapping labels within the screen.")]
+        private bool arrangeOverlappingLabels;
+
+        public bool ArrangeOverlappingLabels
+        {
+            get => this.arrangeOverlappingLabels;
+            set => this.arrangeOverlappingLabels = value;
+        }
 
         [SerializeField] private PoolFactory<LabelUI> labelPoolFactory
             = new PoolFactory<LabelUI>();
@@ -42,6 +52,9 @@ namespace NipaDebugs
         [SerializeField] private GameObject pool;
 
         private readonly List<LabelUI> rentedLabels = new List<LabelUI>();
+        private LabelOverlapLayout overlapLayout;
+        private int drawFrame = -1;
+        private int drawnCount;
 
         private void Awake()
         {
@@ -86,22 +99,18 @@ namespace NipaDebugs
             }
 
             var frame = Time.frameCount;
-            LabelUI label = null;
-            for(var i = 0; i < this.rentedLabels.Count; i++)
+            if(this.drawFrame != frame)
             {
-                if(this.rentedLabels[i].LastDrawFrame != frame)
-                {
-                    label = this.rentedLabels[i];
-                    break;
-                }
+                this.drawFrame = frame;
+                this.drawnCount = 0;
             }
 
-            if(label == null)
+            if(this.drawnCount == this.rentedLabels.Count)
             {
-                label = this.labelPoolFactory.GetObject();
-                this.rentedLabels.Add(label);
+                this.rentedLabels.Add(this.labelPoolFactory.GetObject());
             }
 
+            var label = this.rentedLabels[this.drawnCount++];
             label.LastDrawFrame = frame;
             label.gameObject.SetActive(true);
             label.SetText(message);
@@ -111,23 +120,45 @@ namespace NipaDebugs
             label.SetTextColor(style.textColor);
             label.SetBackgroundColor(style.backgroundColor);
             label.ApplyLine(style.lineWidth, style.backgroundColor);
-            label.RefreshScreenPosition();
+            if(this.arrangeOverlappingLabels == false || this.screenOverlayCanvas == null)
+            {
+                label.RefreshScreenPosition();
+            }
         }
 
         private void LateUpdate()
         {
-            var frame = Time.frameCount;
-            for(var i = this.rentedLabels.Count - 1; i >= 0; i--)
+            var count = this.drawFrame == Time.frameCount ? this.drawnCount : 0;
+            for(var i = this.rentedLabels.Count - 1; i >= count; i--)
             {
-                if(this.rentedLabels[i].LastDrawFrame != frame)
-                {
-                    var stale = this.rentedLabels[i];
-                    stale.DisposeLine();
-                    stale.gameObject.SetActive(false);
-                    this.labelPoolFactory.PoolObject(stale);
-                    this.rentedLabels.RemoveAt(i);
-                }
+                this.ReturnLabel(this.rentedLabels[i]);
+                this.rentedLabels.RemoveAt(i);
             }
+
+            if(count == 0 || this.IsActive == false)
+            {
+                return;
+            }
+
+            if(this.arrangeOverlappingLabels && this.screenOverlayCanvas != null)
+            {
+                this.overlapLayout ??= new LabelOverlapLayout();
+                this.overlapLayout.Arrange(this.rentedLabels, this.screenOverlayCanvas.pixelRect);
+                return;
+            }
+
+            for(var i = 0; i < count; i++)
+            {
+                this.rentedLabels[i].RefreshScreenPosition();
+            }
+        }
+
+        private void ReturnLabel(LabelUI label)
+        {
+            label.LastDrawFrame = -1;
+            label.DisposeLine();
+            label.gameObject.SetActive(false);
+            this.labelPoolFactory.PoolObject(label);
         }
 
         /// <summary>
@@ -137,13 +168,11 @@ namespace NipaDebugs
         {
             for(var i = 0; i < this.rentedLabels.Count; i++)
             {
-                var label = this.rentedLabels[i];
-                label.DisposeLine();
-                label.gameObject.SetActive(false);
-                this.labelPoolFactory.PoolObject(label);
+                this.ReturnLabel(this.rentedLabels[i]);
             }
 
             this.rentedLabels.Clear();
+            this.drawnCount = 0;
         }
     }
 }
