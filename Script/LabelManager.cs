@@ -38,6 +38,14 @@ namespace NipaDebugs
     [DefaultExecutionOrder(1000)]
     public class LabelManager : SingletonMonoBehaviour<LabelManager>
     {
+        private struct LabelArrow
+        {
+            public Vector3 Start;
+            public Vector3 End;
+            public Color? Color;
+            public float Thickness;
+        }
+
         public bool IsActive { get; private set; } = true;
 
         [SerializeField] private Canvas screenOverlayCanvas;
@@ -57,6 +65,7 @@ namespace NipaDebugs
         [SerializeField] private GameObject pool;
 
         private readonly List<LabelUI> rentedLabels = new List<LabelUI>();
+        private readonly List<LabelArrow> labelArrows = new List<LabelArrow>();
         private LabelOverlapLayout overlapLayout;
         private int drawFrame = -1;
         private int drawnCount;
@@ -64,6 +73,10 @@ namespace NipaDebugs
         private void Awake()
         {
             LabelUI.Camera = Camera.main;
+            if(this.screenOverlayCanvas == null)
+            {
+                this.screenOverlayCanvas = this.GetComponentInParent<Canvas>();
+            }
         }
 
         public void SetActive(bool active)
@@ -93,6 +106,37 @@ namespace NipaDebugs
             this.DrawLabel(worldPosition, message, style);
         }
 
+        /// <summary>ワールド座標の始点から終点へ矢印を描き、中点に画面上のオフセットを加えてラベルを表示する。</summary>
+        public void DrawArrowLabel(Vector3 start, Vector3 end, string message, Vector2 offset = default)
+        {
+            var style = LabelDrawStyle.Default;
+            style.offset = offset;
+            style.lineWidth = 0f;
+            this.DrawArrowLabel(start, end, message, style);
+        }
+
+        /// <summary>ラベルのスタイルと矢印の色・太さを指定して、このフレームに描画する。</summary>
+        public void DrawArrowLabel(Vector3 start, Vector3 end, string message, in LabelDrawStyle style,
+            Color? arrowColor = null, float arrowThickness = 2f)
+        {
+            if(!this.IsActive)
+            {
+                return;
+            }
+
+            this.DrawLabel(Vector3.Lerp(start, end, 0.5f), message, style);
+            if(!start.Equals(end) && arrowThickness > 0f && !float.IsInfinity(arrowThickness))
+            {
+                this.labelArrows.Add(new LabelArrow
+                {
+                    Start = start,
+                    End = end,
+                    Color = arrowColor,
+                    Thickness = arrowThickness
+                });
+            }
+        }
+
         /// <summary>
         /// スタイルを指定してラベルを 1 件描画登録する。
         /// </summary>
@@ -108,6 +152,7 @@ namespace NipaDebugs
             {
                 this.drawFrame = frame;
                 this.drawnCount = 0;
+                this.labelArrows.Clear();
             }
 
             if(this.drawnCount == this.rentedLabels.Count)
@@ -150,12 +195,31 @@ namespace NipaDebugs
             {
                 this.overlapLayout ??= new LabelOverlapLayout();
                 this.overlapLayout.Arrange(this.rentedLabels, this.screenOverlayCanvas.pixelRect);
-                return;
+            }
+            else
+            {
+                for(var i = 0; i < count; i++)
+                {
+                    this.rentedLabels[i].RefreshScreenPosition();
+                }
             }
 
-            for(var i = 0; i < count; i++)
+            if(this.screenOverlayCanvas != null && this.screenOverlayCanvas.isActiveAndEnabled)
             {
-                this.rentedLabels[i].RefreshScreenPosition();
+                if(this.labelArrows.Count > 0)
+                {
+                    var arrows = ArrowManager.GetOrCreate(this.gameObject.scene);
+                    foreach(var arrow in this.labelArrows)
+                    {
+                        arrows.DrawLabelArrow(this.screenOverlayCanvas, arrow.Start, arrow.End,
+                            arrow.Color, arrow.Thickness);
+                    }
+                }
+
+                for(var i = 0; i < count; i++)
+                {
+                    this.rentedLabels[i].DrawConnection(this.screenOverlayCanvas);
+                }
             }
         }
 
@@ -178,6 +242,7 @@ namespace NipaDebugs
             }
 
             this.rentedLabels.Clear();
+            this.labelArrows.Clear();
             this.drawnCount = 0;
         }
     }

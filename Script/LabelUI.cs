@@ -16,10 +16,13 @@ namespace NipaDebugs
         [SerializeField] private TextWithBgUI textWithBg;
         [SerializeField] private RectTransform rectTransform;
 
-        private LineUI lineConnection;
         private Vector3 worldPosition;
         private Vector3 offset;
-        private bool hasLine;
+        private Vector2 lineStart;
+        private float lineWidth;
+        private Color lineColor;
+        private bool hasScreenPosition;
+        private bool layoutVisible;
         private bool layoutDirty = true;
         private CanvasGroup layoutVisibility;
 
@@ -64,13 +67,14 @@ namespace NipaDebugs
             => this.textWithBg.BackgroundImage.color = color;
 
         /// <summary>
-        /// ワールド座標をスクリーンへ反映し、接続ラインを更新する。
+        /// ワールド座標をスクリーンへ反映する。
         /// </summary>
         public void RefreshScreenPosition()
         {
             var cam = Camera;
             if(cam == null)
             {
+                this.hasScreenPosition = false;
                 this.SetLayoutVisible(true);
                 return;
             }
@@ -123,16 +127,13 @@ namespace NipaDebugs
             this.SetLayoutVisible(true);
             var position = screenPosition + this.offset + (Vector3)displacement;
             this.rectTransform.position = position;
-            if(this.hasLine == true)
-            {
-                this.lineConnection.startTarget = screenPosition;
-                this.lineConnection.endTarget = position;
-                this.lineConnection.UpdatePosition();
-            }
+            this.lineStart = screenPosition;
+            this.hasScreenPosition = true;
         }
 
         internal void SetLayoutVisible(bool visible)
         {
+            this.layoutVisible = visible;
             if(visible == false && this.layoutVisibility == null && this.textWithBg.gameObject.activeSelf)
             {
                 this.layoutVisibility = this.textWithBg.gameObject.AddComponent<CanvasGroup>();
@@ -143,43 +144,24 @@ namespace NipaDebugs
                 this.layoutVisibility.alpha = visible ? 1f : 0f;
                 this.layoutVisibility.blocksRaycasts = visible;
             }
-
-            if(this.hasLine && this.lineConnection.gameObject.activeSelf != visible)
-            {
-                this.lineConnection.gameObject.SetActive(visible);
-            }
         }
 
         public void ApplyLine(float lineWidth, Color lineColor)
         {
-            if(lineWidth <= 0f)
-            {
-                this.DisposeLine();
-                return;
-            }
-
-            if(this.hasLine == false)
-            {
-                this.lineConnection = LineManager.Instance.LinePoolFactory.GetObject();
-                this.lineConnection.gameObject.SetActive(true);
-                this.hasLine = true;
-            }
-
-            this.lineConnection.thickness = lineWidth;
-            this.lineConnection.color = lineColor;
+            this.lineWidth = lineWidth;
+            this.lineColor = lineColor;
         }
 
-        public void DisposeLine()
-        {
-            if(this.hasLine == false)
-            {
-                return;
-            }
+        public void DisposeLine() => this.lineWidth = 0f;
 
-            this.lineConnection.gameObject.SetActive(false);
-            LineManager.Instance.LinePoolFactory.PoolObject(this.lineConnection);
-            this.lineConnection = null;
-            this.hasLine = false;
+        internal void DrawConnection(Canvas canvas)
+        {
+            if(this.layoutVisible && this.hasScreenPosition && this.isActiveAndEnabled &&
+                this.lineWidth > 0f && !float.IsInfinity(this.lineWidth))
+            {
+                ArrowManager.GetOrCreate(this.gameObject.scene).DrawLabelLine(canvas, this.lineStart, this.rectTransform.position,
+                    this.lineColor, this.lineWidth);
+            }
         }
     }
 }
